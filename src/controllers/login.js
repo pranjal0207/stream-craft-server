@@ -57,7 +57,7 @@ export const createNewUser = async (req, res) => {
 
     const UserClass = getUserClass(type);
 
-    const savedUser = await createUser(userData, UserClass, isUploader);
+    const savedUser = await createUser(userData, UserClass, type === "uploader");
     const token = generateToken(savedUser.user_id, type);
 
     const userObject = savedUser.toObject();
