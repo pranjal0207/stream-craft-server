@@ -46,7 +46,8 @@ export const getVideoByID = async (req, res) => {
     }
     res.status(200).json({ message: video, videoUrl: videoUrl });
   } catch (error) {
-    res.status(500).json({ error: error });
+    console.error(error);
+    res.status(500).json({ error: error.message });
   }
 };
 
@@ -76,7 +77,8 @@ export const getThumbnailById = async (req, res) => {
     const thumbnailUrl = await getSignedUrl(videoPath);
     res.status(200).json({ message: video, thumbnailUrl: thumbnailUrl });
   } catch (error) {
-    res.status(500).json({ error: error });
+    console.error(error);
+    res.status(500).json({ error: error.message });
   }
 };
 
@@ -108,7 +110,8 @@ export const createNewVideo = async (req, res) => {
     const saveVideo = await newVideo.save();
     res.status(200).json({ message: saveVideo });
   } catch (error) {
-    res.status(500).json({ error: error });
+    console.error(error);
+    res.status(500).json({ error: error.message });
   }
 };
 
@@ -133,7 +136,8 @@ export const updateTitleDescription = async (req, res) => {
     );
     res.status(200).json({ message: updatedVideo });
   } catch (error) {
-    res.status(500).json({ error: error });
+    console.error(error);
+    res.status(500).json({ error: error.message });
   }
 };
 
@@ -163,7 +167,8 @@ export const deleteVideo = async (req, res) => {
 
     res.status(200).json({ s3Status: s3Status, mongoStatus: mongoStatus });
   } catch (error) {
-    res.status(500).json({ error: error });
+    console.error(error);
+    res.status(500).json({ error: error.message });
   }
 };
 
@@ -198,7 +203,8 @@ export const getTopVideos = async (req, res) => {
 
     res.status(200).json({ top_videos: topNVideos });
   } catch (error) {
-    res.status(500).json({ error: error });
+    console.error(error);
+    res.status(500).json({ error: error.message });
   }
 };
 
@@ -223,7 +229,8 @@ export const getVideoWithQuery = async (req, res) => {
 
     res.status(200).json({ videos: videos });
   } catch (error) {
-    res.status(500).json({ error: error });
+    console.error(error);
+    res.status(500).json({ error: error.message });
   }
 };
 
@@ -264,7 +271,8 @@ export const likeVideo = async (req, res) => {
 
     res.status(200).json({ message: "Video liked successfully", video: video });
   } catch (error) {
-    res.status(500).json({ error: error });
+    console.error(error);
+    res.status(500).json({ error: error.message });
   }
 };
 
@@ -304,7 +312,8 @@ export const dislikeVideo = async (req, res) => {
       .status(200)
       .json({ message: "Video disliked successfully", video: video });
   } catch (error) {
-    res.status(500).json({ error: error });
+    console.error(error);
+    res.status(500).json({ error: error.message });
   }
 };
 
@@ -334,7 +343,8 @@ export const addComment = async (req, res) => {
       .status(200)
       .json({ message: "Comment added successfully", comment: newComment });
   } catch (error) {
-    res.status(500).json({ error: error });
+    console.error(error);
+    res.status(500).json({ error: error.message });
   }
 };
 
@@ -351,7 +361,8 @@ export const getComments = async (req, res) => {
 
     res.status(200).json({ comments: comments });
   } catch (error) {
-    res.status(500).json({ error: error });
+    console.error(error);
+    res.status(500).json({ error: error.message });
   }
 };
 
@@ -380,6 +391,7 @@ export const moderateVideo = async (req, res) => {
       message: video,
     });
   } catch (error) {
-    res.status(500).json({ error: error });
+    console.error(error);
+    res.status(500).json({ error: error.message });
   }
 };
