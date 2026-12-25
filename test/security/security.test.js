@@ -97,17 +97,43 @@ test("2a. PUT other user's account is refused with 403 and nothing is written", 
   assert.equal(wrote, false);
 });
 
-test("2b. GET user: anonymous and non-owner refused; owner gets no password hash", async () => {
-  ConsumerUser.findOne = async () => consumerDoc();
-  const anon = await call("GET", "/api/user/consumer/victim");
+test("2b. GET user: anonymous refused; non-owner gets public fields only; owner gets no hash", async () => {
+  const full = () => {
+    const d = new UploaderUser({ user_id: "victim", email: "v@x.io", firstName: "V", lastName: "W", password: "HASH-VALUE", description: "about", subscribers: ["s1"], viewHistory: ["h1"] });
+    return d;
+  };
+  UploaderUser.findOne = async () => full();
+  const anon = await call("GET", "/api/user/uploader/victim");
   assert.ok(anon.status === 401 || anon.status === 403, `anonymous got ${anon.status}`);
-  const other = await call("GET", "/api/user/consumer/victim", { auth: token("attacker", "consumer") });
-  assert.equal(other.status, 403);
-  const own = await call("GET", "/api/user/consumer/victim", { auth: token("victim", "consumer") });
+
+  const other = await call("GET", "/api/user/uploader/victim", { auth: token("viewer", "consumer") });
+  assert.equal(other.status, 200);
+  assert.deepEqual(Object.keys(other.json.user).sort(), ["description", "firstName", "lastName", "type", "user_id"]);
+  assert.equal(other.json.user.firstName, "V");
+  assert.ok(!JSON.stringify(other.json).includes("HASH-VALUE"));
+  assert.ok(!JSON.stringify(other.json).includes("v@x.io"));
+
+  const own = await call("GET", "/api/user/uploader/victim", { auth: token("victim", "uploader") });
   assert.equal(own.status, 200);
   assert.equal(own.json.user.email, "v@x.io");
+  assert.deepEqual(own.json.user.subscribers, ["s1"]);
   assert.equal("password" in own.json.user, false);
   assert.ok(!JSON.stringify(own.json).includes("HASH-VALUE"));
+});
+
+test("2b'. consumer profile for a non-owner has no description key and no lists", async () => {
+  ConsumerUser.findOne = async () => consumerDoc();
+  const other = await call("GET", "/api/user/consumer/victim", { auth: token("viewer", "consumer") });
+  assert.deepEqual(Object.keys(other.json.user).sort(), ["firstName", "lastName", "type", "user_id"]);
+});
+
+test("2d. owner PUT response has no password hash", async () => {
+  ConsumerUser.findOneAndUpdate = async () => consumerDoc();
+  const r = await call("PUT", "/api/user/consumer/victim", { auth: token("victim", "consumer"), body: { email: "n@x.io", password: "newpw123" } });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.user.email, "v@x.io");
+  assert.equal("password" in r.json.user, false);
+  assert.ok(!JSON.stringify(r.json).includes("HASH-VALUE"));
 });
 
 test("2c. getWatchedVideos has the owner check", async () => {

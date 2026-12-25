@@ -11,6 +11,12 @@ const forbidUnlessOwner = (req, res, id) => {
   return true;
 };
 
+const withoutPassword = (doc) => {
+  const obj = doc.toObject();
+  delete obj.password;
+  return obj;
+};
+
 const getUserClass = (type) => {
   const isUploader = type === "uploader";
   const isModerator = type === "moderator";
@@ -25,14 +31,15 @@ const getUserClass = (type) => {
 export const getUserById = async (req, res) => {
   try {
     const { type, user_id } = req.params;
-    if (forbidUnlessOwner(req, res, user_id)) return;
     const UserClass = getUserClass(type);
 
     const user = await UserClass.findOne({ user_id: user_id });
-    const userObject = user && user.toObject();
-    if (userObject) delete userObject.password;
+    if (!user) return res.status(200).json({ user: null });
+    if (req.auth?.id === user_id) return res.status(200).json({ user: withoutPassword(user) });
 
-    res.status(200).json({ user: userObject });
+    // Non-owners (e.g. a viewer reading an uploader's name for a card) get an allow-list only.
+    const { firstName, lastName, description } = user;
+    res.status(200).json({ user: { user_id, type, firstName, lastName, description } });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: error.message });
@@ -59,7 +66,7 @@ export const updateEmailPassword = async (req, res) => {
         { new: true }
       );
 
-      res.status(200).json({ user: updatedUser });
+      res.status(200).json({ user: updatedUser && withoutPassword(updatedUser) });
     } else if (!passwordAvailable && emailAvailable) {
       const updatedUser = await UserClass.findOneAndUpdate(
         { user_id: user_id },
@@ -67,7 +74,7 @@ export const updateEmailPassword = async (req, res) => {
         { new: true }
       );
 
-      res.status(200).json({ user: updatedUser });
+      res.status(200).json({ user: updatedUser && withoutPassword(updatedUser) });
     } else if (passwordAvailable && emailAvailable) {
       const salt = await bcrypt.genSalt();
       const passwordHash = await bcrypt.hash(password, salt);
@@ -78,7 +85,7 @@ export const updateEmailPassword = async (req, res) => {
         { new: true }
       );
 
-      res.status(200).json({ user: updatedUser });
+      res.status(200).json({ user: updatedUser && withoutPassword(updatedUser) });
     } else {
       res.status(200).json({ user: "nothing to update" });
     }
@@ -90,7 +97,7 @@ export const updateEmailPassword = async (req, res) => {
     //   { new: true }
     // );
 
-    // res.status(200).json({ user: updatedUser });
+    // res.status(200).json({ user: updatedUser && withoutPassword(updatedUser) });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: error.message });
