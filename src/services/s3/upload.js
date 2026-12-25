@@ -91,9 +91,16 @@ export const handleUploadMiddleware = (req, res, next) => {
   try {
     const fileId = uuidv4();
     req.body.videoId = fileId;
-    const userId = req.body.id;
+    const userId = req.auth.id;
     const uploadMiddleware = generateUploadMiddleware(userId, fileId);
-    uploadMiddleware.array("files", 2)(req, res, next);
+    // multer replaces req.body with client fields, so restore server-owned values after parsing.
+    uploadMiddleware.array("files", 2)(req, res, (err) => {
+      if (err) return next(err);
+      req.body.id = req.auth.id;
+      req.body.type = req.auth.type;
+      req.body.videoId = fileId;
+      next();
+    });
   } catch (error) {
     res.status(500).json({ message: error });
   }
