@@ -56,6 +56,11 @@ export const createNewUser = async (req, res) => {
     const userData = req.body;
     const { type } = req.params;
 
+    // Moderators are created directly in the database, never through public sign-up.
+    if (type === "moderator") {
+      return res.status(403).json({ message: "Moderator accounts cannot be self-registered" });
+    }
+
     const UserClass = getUserClass(type);
 
     const savedUser = await createUser(userData, UserClass, type === "uploader");
