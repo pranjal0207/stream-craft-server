@@ -46,7 +46,8 @@ export const login = async (req, res) => {
       type: type,
     });
   } catch (error) {
-    res.status(500).json({ message: error });
+    console.error(error);
+    res.status(500).json({ message: error.message });
   }
 };
 
@@ -69,7 +70,8 @@ export const createNewUser = async (req, res) => {
       token,
     });
   } catch (error) {
-    res.status(500).json({ message: error });
+    console.error(error);
+    res.status(500).json({ message: error.message });
   }
 };
 

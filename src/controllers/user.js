@@ -34,7 +34,8 @@ export const getUserById = async (req, res) => {
 
     res.status(200).json({ user: userObject });
   } catch (error) {
-    res.status(500).json({ message: error });
+    console.error(error);
+    res.status(500).json({ message: error.message });
   }
 };
 
@@ -91,7 +92,8 @@ export const updateEmailPassword = async (req, res) => {
 
     // res.status(200).json({ user: updatedUser });
   } catch (error) {
-    res.status(500).json({ message: error });
+    console.error(error);
+    res.status(500).json({ message: error.message });
   }
 };
 
@@ -122,7 +124,8 @@ export const getUploaderVideos = async (req, res) => {
 
     res.status(200).json({ uploaderId: userId, videos: videos });
   } catch (error) {
-    res.status(500).json({ error: error });
+    console.error(error);
+    res.status(500).json({ error: error.message });
   }
 };
 
