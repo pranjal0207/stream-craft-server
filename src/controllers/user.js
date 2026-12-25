@@ -4,6 +4,13 @@ import ModeratorUser from "../models/ModeratorUser.js";
 import bcrypt from "bcrypt";
 import Video from "../models/Video.js";
 
+// Owner check against the verified token id; sends the 403 and returns true when it fails.
+const forbidUnlessOwner = (req, res, id) => {
+  if (req.auth?.id === id) return false;
+  res.status(403).json({ message: "Forbidden" });
+  return true;
+};
+
 const getUserClass = (type) => {
   const isUploader = type === "uploader";
   const isModerator = type === "moderator";
@@ -18,11 +25,14 @@ const getUserClass = (type) => {
 export const getUserById = async (req, res) => {
   try {
     const { type, user_id } = req.params;
+    if (forbidUnlessOwner(req, res, user_id)) return;
     const UserClass = getUserClass(type);
 
     const user = await UserClass.findOne({ user_id: user_id });
+    const userObject = user && user.toObject();
+    if (userObject) delete userObject.password;
 
-    res.status(200).json({ user });
+    res.status(200).json({ user: userObject });
   } catch (error) {
     res.status(500).json({ message: error });
   }
@@ -32,6 +42,7 @@ export const updateEmailPassword = async (req, res) => {
   try {
     const { name, type, user_id } = req.params;
     const { email, password } = req.body;
+    if (forbidUnlessOwner(req, res, user_id)) return;
     const UserClass = getUserClass(type);
 
     const emailAvailable = email === ""? false : true;
@@ -119,6 +130,7 @@ export const getWatchedVideos = async (req, res) => {
   try {
     const { n } = req.query;
     const userId = req.params.userId;
+    if (forbidUnlessOwner(req, res, userId)) return;
     const user = await ConsumerUser.findOne({ user_id: userId });
     if (!user) {
       return res
