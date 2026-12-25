@@ -145,9 +145,20 @@ test("2c. getWatchedVideos has the owner check", async () => {
   assert.equal(own.status, 200);
 });
 
-for (const type of ["consumer", "uploader", "moderator"]) {
+test("3b. public sign-up cannot create a moderator", async () => {
+  let saved = false;
+  ModeratorUser.prototype.save = async function () { saved = true; return this; };
+  const r = await call("POST", "/api/login/moderator/register", {
+    body: { email: "m@x.io", password: "pw12345", firstName: "M", lastName: "N" },
+  });
+  assert.equal(r.status, 403, JSON.stringify(r.json));
+  assert.equal(r.json.token, undefined);
+  assert.equal(saved, false);
+});
+
+for (const type of ["consumer", "uploader"]) {
   test(`3. registration works for ${type}`, async () => {
-    const Cls = { consumer: ConsumerUser, uploader: UploaderUser, moderator: ModeratorUser }[type];
+    const Cls = { consumer: ConsumerUser, uploader: UploaderUser }[type];
     let saved;
     Cls.prototype.save = async function () { return (saved = this); };
     const r = await call("POST", `/api/login/${type}/register`, {
