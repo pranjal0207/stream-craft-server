@@ -46,7 +46,8 @@ export const login = async (req, res) => {
       type: type,
     });
   } catch (error) {
-    res.status(500).json({ message: error });
+    console.error(error);
+    res.status(500).json({ message: error.message });
   }
 };
 
@@ -57,7 +58,7 @@ export const createNewUser = async (req, res) => {
 
     const UserClass = getUserClass(type);
 
-    const savedUser = await createUser(userData, UserClass, isUploader);
+    const savedUser = await createUser(userData, UserClass, type === "uploader");
     const token = generateToken(savedUser.user_id, type);
 
     const userObject = savedUser.toObject();
@@ -69,7 +70,8 @@ export const createNewUser = async (req, res) => {
       token,
     });
   } catch (error) {
-    res.status(500).json({ message: error });
+    console.error(error);
+    res.status(500).json({ message: error.message });
   }
 };
 
