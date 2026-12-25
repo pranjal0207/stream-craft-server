@@ -1,5 +1,15 @@
 import jwt from "jsonwebtoken";
 
+// Identity comes only from the verified token. req.body is client input, so both
+// fields are always overwritten (or cleared); req.auth is what multer cannot replace.
+const setIdentity = (req, id, type) => {
+  req.body = req.body || {};
+  req.auth = { id, type };
+  req.body.id = id;
+  req.body.type = type;
+  if (type === undefined) delete req.body.type;
+};
+
 export const verifyToken = async (req, res, next) => {
   try {
     let token = req.header("Authorization");
@@ -15,8 +25,7 @@ export const verifyToken = async (req, res, next) => {
     const verified = jwt.verify(token, process.env.JWT_SECRET);
     const decoded = jwt.decode(token);
 
-    req.body.id = decoded.id;
-    req.body.type = decoded.type;
+    setIdentity(req, decoded.id, decoded.type);
     next();
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -37,11 +46,10 @@ export const verifyTokenWithContinue = async (req, res, next) => {
 
     const verified = jwt.verify(token, process.env.JWT_SECRET);
     const decoded = jwt.decode(token);
-    req.body.id = decoded.id;
-    req.body.type = decoded.type;
+    setIdentity(req, decoded.id, decoded.type);
     next();
   } catch (err) {
-    req.body.id = null;
+    setIdentity(req, null, undefined);
     next();
   }
 };
