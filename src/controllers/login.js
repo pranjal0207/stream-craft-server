@@ -20,9 +20,16 @@ export const login = async (req, res) => {
     const { email, password } = req.body;
     const { type } = req.params;
 
+    if (typeof email !== "string" || typeof password !== "string") {
+      return res.status(400).json({ message: "Email and password are required" });
+    }
+
     const UserClass = getUserClass(type);
 
-    const user = await UserClass.findOne({ email: email });
+    // As typed first (older accounts may be stored mixed-case), then as registration stores it.
+    const user =
+      (await UserClass.findOne({ email: email })) ||
+      (await UserClass.findOne({ email: email.toLowerCase() }));
 
     if (!user) {
       return res

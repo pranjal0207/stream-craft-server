@@ -48,56 +48,27 @@ export const getUserById = async (req, res) => {
 
 export const updateEmailPassword = async (req, res) => {
   try {
-    const { name, type, user_id } = req.params;
-    const { email, password } = req.body;
+    const { type, user_id } = req.params;
+    const { email, password, currentPassword } = req.body;
     if (forbidUnlessOwner(req, res, user_id)) return;
     const UserClass = getUserClass(type);
 
-    const emailAvailable = email === ""? false : true;
-    const passwordAvailable = password === ""? false : true;
+    if (!email && !password) return res.status(200).json({ user: "nothing to update" });
 
-    if (passwordAvailable && !emailAvailable) {
-      const salt = await bcrypt.genSalt();
-      const passwordHash = await bcrypt.hash(password, salt);
+    // A token alone must not be enough to take over the account.
+    const user = await UserClass.findOne({ user_id: user_id });
+    const confirmed =
+      user &&
+      typeof currentPassword === "string" &&
+      (await bcrypt.compare(currentPassword, user.password));
+    if (!confirmed) return res.status(403).json({ message: "Current password is incorrect" });
 
-      const updatedUser = await UserClass.findOneAndUpdate(
-        { user_id: user_id },
-        { password: passwordHash },
-        { new: true }
-      );
+    const update = {};
+    if (email) update.email = String(email).toLowerCase();
+    if (password) update.password = await bcrypt.hash(password, await bcrypt.genSalt());
 
-      res.status(200).json({ user: updatedUser && withoutPassword(updatedUser) });
-    } else if (!passwordAvailable && emailAvailable) {
-      const updatedUser = await UserClass.findOneAndUpdate(
-        { user_id: user_id },
-        { email: email },
-        { new: true }
-      );
-
-      res.status(200).json({ user: updatedUser && withoutPassword(updatedUser) });
-    } else if (passwordAvailable && emailAvailable) {
-      const salt = await bcrypt.genSalt();
-      const passwordHash = await bcrypt.hash(password, salt);
-
-      const updatedUser = await UserClass.findOneAndUpdate(
-        { user_id: user_id },
-        { password: passwordHash, email:email },
-        { new: true }
-      );
-
-      res.status(200).json({ user: updatedUser && withoutPassword(updatedUser) });
-    } else {
-      res.status(200).json({ user: "nothing to update" });
-    }
-    
-
-    // const updatedUser = await UserClass.findOneAndUpdate(
-    //   { user_id: user_id },
-    //   { email: email, password: passwordHash },
-    //   { new: true }
-    // );
-
-    // res.status(200).json({ user: updatedUser && withoutPassword(updatedUser) });
+    const updatedUser = await UserClass.findOneAndUpdate({ user_id: user_id }, update, { new: true });
+    res.status(200).json({ user: updatedUser && withoutPassword(updatedUser) });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: error.message });
@@ -150,6 +121,7 @@ export const getWatchedVideos = async (req, res) => {
 
     const watchedVideos = await Video.find({
       video_id: { $in: user.viewHistory },
+      moderated: { $ne: true },
     }).limit(parseInt(n));
 
     return res.status(200).json({ watchedVideos });
@@ -164,6 +136,7 @@ export const getModeratedVideos = async (req, res) => {
     const { n } = req.query;
 
     const userId = req.params.userId;
+    if (forbidUnlessOwner(req, res, userId)) return;
     const user = await ModeratorUser.findOne({ user_id: userId });
     if (!user) {
       return res
