@@ -4,6 +4,7 @@ import multerS3 from "multer-s3";
 import { v4 as uuidv4 } from "uuid";
 import { AWS_BUCKET_NAME } from "../../../config/aws-s3-config.js";
 import dotenv from "dotenv";
+import { deleteFolderFromS3 } from "./delete.js";
 
 dotenv.config();
 
@@ -16,86 +17,80 @@ AWS.config.update({
 
 const S3 = new AWS.S3();
 
-const isAllowedVideotype = (mime) => {
-  const allowedVideoExtensions = [
-    "video/mp4",
-    "video/mpeg",
-    "video/quicktime",
-    "video/x-msvideo",
-    "video/x-flv",
-    "video/x-ms-wmv",
-    "video/webm",
-    "video/x-matroska",
-    "video/3gpp",
-    "video/3gpp2",
-    "video/x-ms-asf",
-  ];
-  const extension = mime.split(".").pop();
-  return allowedVideoExtensions.includes(extension);
-};
+const videoTypes = [
+  "video/mp4",
+  "video/mpeg",
+  "video/quicktime",
+  "video/x-msvideo",
+  "video/x-flv",
+  "video/x-ms-wmv",
+  "video/webm",
+  "video/x-matroska",
+  "video/3gpp",
+  "video/3gpp2",
+  "video/x-ms-asf",
+];
+const thumbnailTypes = ["image/png", "image/jpg", "image/jpeg", "image/x-ms-bmp", "image/webp"];
 
-const isAllowedThumbnailType = (mime) => {
-  const allowedThumbnailExtensions = [
-    "image/png",
-    "image/jpg",
-    "image/jpeg",
-    "image/x-ms-bmp",
-    "image/webp",
-  ];
-  const extension = mime.split(".").pop();
-  return allowedThumbnailExtensions.includes(extension);
-};
+// Per file. The type is what the client declared; the bytes are not inspected.
+const maxBytes = Number(process.env.MAX_UPLOAD_BYTES) || 500 * 1024 * 1024;
+
+const isVideo = (mime) => videoTypes.includes(mime);
 
 const fileFilter = (req, file, callback) => {
-  const fileMime = file.mimetype;
-  if (isAllowedVideotype(fileMime) || isAllowedThumbnailType(fileMime)) {
-    callback(null, true);
-  } else {
-    callback(null, false);
-  }
-};
-
-const isVideo = (mime) => {
-  if (isAllowedVideotype(mime)) return true;
-  else if (isAllowedThumbnailType(mime)) return false;
-  throw new Error("Neither a video nor a thumbnail");
+  if (isVideo(file.mimetype) || thumbnailTypes.includes(file.mimetype)) return callback(null, true);
+  callback(Object.assign(new Error(`Unsupported file type ${file.mimetype}`), { status: 415 }));
 };
 
 const generateUploadMiddleware = (userId, fileId) => {
   return multer({
     fileFilter,
+    limits: { fileSize: maxBytes },
     storage: multerS3({
       s3: S3,
       bucket: AWS_BUCKET_NAME,
       contentType: multerS3.AUTO_CONTENT_TYPE,
       key: function (req, file, cb) {
-        const ext = file.originalname.split(".").pop();
-        const type = isVideo(file.mimetype) ? "video" : "thumbnail";
-        const path = `${userId}/${fileId}`;
-        const fileName = `${type}.${ext}`;
-        const finalPath = `${path}/${fileName}`;
-        file.filename = fileName;
-        req.body.videoId = fileId;
-        req.body.id = userId;
-        // req.body.videoPath = `https://${AWS_BUCKET_NAME}.s3.amazonaws.com/${path}`;
-        if (type == "video") req.body.videoExt = ext;
-        else req.body.thumbnailExt = ext;
-        const key = `${path}/${type}`;
-        cb(null, key);
+        cb(null, `${userId}/${fileId}/${isVideo(file.mimetype) ? "video" : "thumbnail"}`);
       },
     }),
   });
 };
 
+// Removes whatever an upload that will not be recorded left in the bucket.
+export const discardUpload = async (userId, videoId) => {
+  try {
+    await deleteFolderFromS3(`${userId}/${videoId}`);
+  } catch (error) {
+    console.error(error);
+  }
+};
+
+const uploadErrorStatus = (error) => {
+  if (error.status) return error.status;
+  if (error.code === "LIMIT_FILE_SIZE") return 413;
+  return error instanceof multer.MulterError ? 400 : 500;
+};
+
 export const handleUploadMiddleware = (req, res, next) => {
   try {
     const fileId = uuidv4();
-    req.body.videoId = fileId;
     const userId = req.auth.id;
     const uploadMiddleware = generateUploadMiddleware(userId, fileId);
     // multer replaces req.body with client fields, so restore server-owned values after parsing.
-    uploadMiddleware.array("files", 2)(req, res, (err) => {
-      if (err) return next(err);
+    uploadMiddleware.array("files", 2)(req, res, async (err) => {
+      if (err) {
+        console.error(err);
+        req.resume(); // drain the rest of the body so the response can be read
+        // multer removes files it finished; this also covers any it had not.
+        await discardUpload(userId, fileId);
+        return res.status(uploadErrorStatus(err)).json({ message: err.message });
+      }
+      const videos = (req.files || []).filter((file) => isVideo(file.mimetype)).length;
+      if (videos !== 1 || req.files.length !== 2) {
+        await discardUpload(userId, fileId);
+        return res.status(400).json({ message: "Send exactly one video and one thumbnail" });
+      }
       req.body.id = req.auth.id;
       req.body.type = req.auth.type;
       req.body.videoId = fileId;
